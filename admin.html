@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><meta name="robots" content="noindex" /><title>Staff bookings</title>
+<style>
+  body {
+    background: #070707;
+    color: #f3eee2;
+    font: 16px sans-serif;
+    padding: 20px;
+  }
+  input,
+  button {
+    padding: 10px;
+    margin: 4px;
+    background: #141312;
+    color: #e6d3a3;
+    border: 1px solid #c5a35a;
+  }
+  article {
+    border-bottom: 1px solid #c5a35a66;
+    padding: 12px 0;
+  }
+  a {
+    color: #c5a35a;
+  }
+</style>
+<h1>Reservations</h1>
+<form id="l">
+  <input name="e" type="email" placeholder="Staff email" required /><input
+    name="p"
+    type="password"
+    placeholder="Password"
+    required
+  /><button>Sign in</button>
+</form>
+<p id="m"></p>
+<div id="list"></div>
+<!-- Staff dashboard logic. Settings come from config.js -->
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+  if (!CFG.SUPABASE_URL)
+    m.textContent = "Add your Supabase details to config.js first.";
+  else {
+    const db = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY),
+      esc = (s) =>
+        String(s ?? "").replace(/[&<>"]/g, (c) => "&#" + c.charCodeAt(0) + ";");
+    async function load() {
+      const { data, error } = await db
+        .from("reservations")
+        .select("*")
+        .order("reservation_date", { ascending: false })
+        .limit(200);
+      if (error) return (m.textContent = error.message);
+      m.textContent = data.length
+        ? ""
+        : "No bookings visible. Check this account is in the staff table.";
+      list.innerHTML = data
+        .map(
+          (r) =>
+            `<article><b>${esc(r.reference)} | ${esc(r.status)}</b><br>${esc(r.reservation_date)} ${esc(r.reservation_time)}, ${r.guests} guests, ${esc(r.type)}<br>${esc(r.name)}, ${esc(r.email)}, <a href="https://wa.me/${esc(r.phone.replace(/\D/g, "").replace(/^0/, "27"))}">${esc(r.phone)}</a><br>${esc(r.notes)}<br><button data-id="${r.id}" data-s="Confirmed">Confirm</button><button data-id="${r.id}" data-s="Cancelled">Cancel booking</button></article>`,
+        )
+        .join("");
+    }
+    l.onsubmit = async (e) => {
+      e.preventDefault();
+      const { error } = await db.auth.signInWithPassword({
+        email: l.e.value,
+        password: l.p.value,
+      });
+      if (error) return (m.textContent = error.message);
+      l.hidden = true;
+      load();
+      setInterval(load, 60000);
+    };
+    list.onclick = async (e) => {
+      const d = e.target.dataset;
+      if (!d.id) return;
+      const { error } = await db
+        .from("reservations")
+        .update({ status: d.s })
+        .eq("id", d.id);
+      error ? (m.textContent = error.message) : load();
+    };
+  }
+</script>
